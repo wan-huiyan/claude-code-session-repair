@@ -1,0 +1,12 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "wan-huiyan-claude-code-session-repair",
+  "description": "Repair Claude Code session transcripts that 400 on every API call due to malformed JSONL content blocks.",
+  "owner": { "name": "Huiyan" },
+  "plugins": [{
+    "name": "claude-code-session-repair",
+    "source": "./plugins/claude-code-session-repair",
+    "description": "Diagnose and surgically repair a Claude Code session whose transcript JSONL bricks every request with an HTTP 400 (orphan server-tool blocks, whitespace-only text blocks).",
+    "version": "1.0.0"
+  }]
+}

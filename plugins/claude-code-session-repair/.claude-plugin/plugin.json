@@ -1,0 +1,9 @@
+{
+  "name": "claude-code-session-repair",
+  "description": "Diagnose and surgically repair a Claude Code session whose transcript JSONL bricks every request with an HTTP 400 — orphan server_tool_use/tool_result pairs and whitespace-only text blocks. Recovers the session instead of abandoning it.",
+  "version": "1.0.0",
+  "author": { "name": "Huiyan" },
+  "repository": "https://github.com/wan-huiyan/claude-code-session-repair",
+  "license": "MIT",
+  "keywords": ["claude-code", "claude-code-skill", "session-recovery", "transcript-repair", "jsonl", "advisor", "debugging"]
+}

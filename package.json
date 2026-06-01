@@ -1,0 +1,9 @@
+{
+  "name": "claude-code-session-repair",
+  "version": "1.0.0",
+  "description": "Repair Claude Code session transcripts that 400 on every API call due to malformed JSONL content blocks.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "license": "MIT"
+}
