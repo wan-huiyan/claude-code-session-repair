@@ -19,8 +19,8 @@ Usage (quit the stuck session first):
 
 Exit 0  the file is clean (repaired now, or nothing to repair)
      1  --check found something to repair
-     2  could not check: no file, not a session file, unreadable lines, or the
-        file changed while it was being read
+     2  could not check: no file, not a session file, unreadable lines, no
+        permission to write, or the file changed while it was being read
 """
 import argparse
 import json
@@ -122,6 +122,15 @@ def backup(path):
 
 def repair(path, ids, check_only):
     """Returns the exit code for one file, or None if it holds no messages."""
+    try:
+        # Follow a link: replacing the link itself would leave the real file broken.
+        return repair_file(path.resolve(), ids, check_only)
+    except OSError as exc:  # no permission, disk full
+        print(f"{path}: could not repair: {exc.strerror}. The session file was not changed.")
+        return 2
+
+
+def repair_file(path, ids, check_only):
     try:
         before = path.stat()
         data = path.read_bytes()

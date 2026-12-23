@@ -102,6 +102,14 @@ class Blank(Base):
         self.assertEqual(self.file.read_bytes(), before)
         self.assertEqual(self.backups(), [])
 
+    def test_a_link_is_followed_not_replaced(self):
+        link = self.dir / "link.jsonl"
+        link.symlink_to(self.file)
+        r = self.run_(str(link))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(self.records()[2]["message"]["content"], [text(".")])
+
     def test_keeps_file_permissions(self):
         os.chmod(self.file, 0o600)
         self.run_(str(self.file))
@@ -147,6 +155,18 @@ class CouldNotCheck(Base):
         r = self.run_(str(self.file))
         self.assertEqual(r.returncode, 2)
         self.assertEqual(self.file.read_text(), "hello\n")
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write anywhere")
+    def test_folder_it_cannot_write_to(self):
+        before = self.file.read_bytes()
+        os.chmod(self.dir, 0o555)
+        try:
+            r = self.run_(str(self.file))
+        finally:
+            os.chmod(self.dir, 0o755)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(self.file.read_bytes(), before)
 
     def test_no_argument(self):
         self.assertEqual(self.run_().returncode, 2)
