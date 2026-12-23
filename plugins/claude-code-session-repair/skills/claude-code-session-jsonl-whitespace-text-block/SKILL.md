@@ -152,11 +152,6 @@ s.jsonl: repaired 3 blank text(s), 0 server tool block(s). Copy of the old file:
   the **exact 400 message**:
   - `text content blocks must contain non-whitespace text` → this skill
   - `unexpected tool_use_id found in advisor_tool_result blocks` → that skill
-- **Optional auto-scrub via Stop hook:** writing a global `Stop` hook in
-  `~/.claude/settings.json` that calls the script with the active session's
-  JSONL path on every session end will prevent recurrence cost-free. Not
-  enabled by default because it mutates session state on every stop;
-  recommend only after the user understands the trade-off.
 - **The `0 MB free` red herring:** an unrelated symptom that can appear on the
   same broken session is `the temp filesystem at /private/tmp/claude-<uid>/.../tasks
   is full (0MB free)`. This is **Claude Code's per-session tasks-dir quota**,

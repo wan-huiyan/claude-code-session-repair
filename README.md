@@ -44,7 +44,8 @@ tested.
 
 **Why the script does not delete lines.** Lines point at each other. Removing two neighbouring
 messages without repointing those links made the next request lose earlier history in 1 of 9 cases.
-Repointing the links, or replacing text in place, lost none.
+Repointing the links lost none in those 9. Replacing text in place, which changes no link, lost none
+in the single-line, single-message and advisor-line cases that were run.
 
 ## The other error: `unexpected tool_use_id found in advisor_tool_result blocks`
 
