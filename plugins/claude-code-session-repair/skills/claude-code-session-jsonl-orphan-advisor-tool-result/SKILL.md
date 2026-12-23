@@ -10,12 +10,12 @@ description: |
   connection was closed unexpectedly", (2) resume / compact returns the 400
   above naming `srvtoolu_...`, (3) `/remote-control` (or any system event)
   activated mid-stream while the assistant was emitting an advisor response.
-  Covers diagnosis via grouping JSONL lines by shared `message.id`, surgical
-  deletion of the orphan pair (both halves), and the line-number-drift
-  gotcha that occurs when the file grows between inspection and edit.
+  Covers turning the advisor off first (`/advisor off`), diagnosis via grouping
+  JSONL lines by shared `message.id`, and replacing both halves of the orphan
+  pair in place with repair_session.py.
 author: Claude Code
-version: 1.0.1
-date: 2026-06-01
+version: 1.1.0
+date: 2026-12-23
 ---
 
 # Claude Code session JSONL — orphan advisor tool_use_id repair
@@ -33,6 +33,22 @@ block must have a corresponding `server_tool_use` block before it.
 
 The session can no longer be used. The transcript file holds the conversation
 hostage.
+
+## Try this first (no file editing)
+
+Turn the advisor off, then resume:
+
+```bash
+CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --resume <session-id>
+```
+
+In a session that still accepts commands, `/advisor off` does the same for later
+turns. In a test with a stand-in server, Claude Code 2.1.339 sent no stored advisor
+blocks when the advisor was off. This has not been tested against the real API.
+
+The advisor is [deprecated](https://code.claude.com/docs/en/advisor) and turns off
+from 5 January 2027, so this error should become rare. Edit the file only if the
+error stays, or the id in it belongs to another server tool.
 
 ## Context / Trigger Conditions
 
@@ -79,63 +95,39 @@ project-dir name collapses both `/` and `_` to `-`, so a folder like
 `...-worktrees-cute-tab` may actually be the worktree `cute_tab` — `git
 worktree list` reveals the real path (see Notes for the false-MISSING gotcha).
 
-### Step 3 — Find the orphan id and the lines carrying it
+### Step 3 — Replace both halves
 
-Grab the `srvtoolu_<id>` from the 400 error message, then:
+Take the `srvtoolu_<id>` from the 400 error message:
 
 ```sh
-grep -n "srvtoolu_<id>" "$SF" | awk -F: '{print $1}'
+python3 ../claude-code-session-jsonl-whitespace-text-block/scripts/repair_session.py \
+  "$SF" --id srvtoolu_<id>
 ```
 
-You will typically see 2–4 line numbers. The actionable ones are lines whose
-content contains either:
+(The script sits in the sibling skill's `scripts/` folder. It is one file and can be
+downloaded and run on its own. Without Python, see
+[references/manual_repair.md](references/manual_repair.md).)
 
-- `"type":"server_tool_use"` with that id, OR
-- `"type":"advisor_tool_result"` (or `tool_result`) with `"tool_use_id":"<id>"`.
+It saves a copy of the file, then replaces **both** the `server_tool_use` block and
+its `*_tool_result` block with a short text note. Replacing only one would leave the
+other as the new orphan. Exit 2 and no change means the id is not in any such block.
 
-Any other lines that mention the id are usually just error-log strings (e.g.,
-the 400 response itself recorded back into the JSONL) — leave those alone.
+**Do not delete lines.** Later lines point at earlier ones through `parentUuid`.
+In a test, removing two neighbouring messages without repointing those links made
+the next request lose all the earlier history.
 
-### Step 4 — Confirm shared message.id and inspect neighbours
+### Step 4 — Check the neighbours (only if the error stays)
 
-Both halves should share `message.id`. Find the full group:
+Both halves share `message.id`. To see the whole message:
 
 ```sh
 grep -n "msg_<messageId>" "$SF" | awk -F: '{print $1}'
 ```
 
-Check the surrounding lines — what's the message structure (`thinking`,
-`text`, `tool_use`, etc.) when you remove the orphan pair? The remaining
-blocks must still form a valid message (at minimum: one non-empty content
-block). For a typical advisor mid-stream, the message looks like:
-`thinking, text, server_tool_use, [advisor_tool_result], thinking, text,
-tool_use(next_skill)`. Dropping the middle two leaves a valid skeleton.
+Other lines that mention the `srvtoolu_` id are usually the recorded error text.
+Leave those alone.
 
-### Step 5 — Back up, then delete BOTH lines
-
-```sh
-BK="${SF}.bak-$(date +%Y%m%d-%H%M%S)"
-cp "$SF" "$BK"
-# Delete the orphan pair — replace 95 and 99 with YOUR line numbers
-awk 'NR!=95 && NR!=99' "$BK" > "$SF.tmp" && mv "$SF.tmp" "$SF"
-```
-
-**Critical:** delete BOTH halves of the orphan pair, not just the
-`*_tool_result`. If you delete only the result, the `server_tool_use` becomes
-the new orphan (`tool_use without tool_result`) and the API will reject it
-just as forcefully.
-
-### Step 6 — Verify
-
-```sh
-# Orphan content blocks should now be zero. The id may still appear in
-# 1–2 *error-log text* lines (the 400 message Claude Code recorded) —
-# that's harmless plain text.
-grep -cE '"(server_tool_use|advisor_tool_result|tool_result)"[^}]*srvtoolu_<id>|srvtoolu_<id>[^}]*"(server_tool_use|advisor_tool_result|tool_result)"' "$SF"
-# Expect: 0
-```
-
-### Step 7 — Re-resume
+### Step 5 — Re-resume
 
 ```sh
 cd <directory-where-session-was-originally-launched>
@@ -144,8 +136,8 @@ claude --resume <sessionId>
 
 **Derive that cwd from `git worktree list`, do NOT construct it by decoding
 the encoded project-dir name** — the encoding is lossy (`/` AND `_` both →
-`-`), so a name like `...-my-app-propensity--claude-worktrees-feature-v7`
-can decode to the wrong path: the repo is really `my_app_propensity`
+`-`), so a name like `...-my-data-app--claude-worktrees-feature-v7`
+can decode to the wrong path: the repo is really `my_data_app`
 (underscore) and the `--claude-worktrees-` segment is `/.claude/worktrees/`.
 Handing the user a literally-decoded `cd` path (e.g. the hyphen spelling) will
 fail with `cd: no such file or directory` even though the session is fine.
@@ -159,53 +151,19 @@ assistant to continue from where it was ("continue with Task N" or similar).
 
 ## Verification
 
-- File line count decreased by exactly the number of orphan-block lines you
-  removed (typically 2).
-- The orphan id no longer appears in any `server_tool_use` or `_tool_result`
-  content block (only — possibly — in error-log text strings).
-- `claude --resume <id>` opens normally and accepts a new prompt without
-  returning 400.
-
-## ⚠️ Line-number drift gotcha
-
-**Re-grep for the current line numbers immediately before running the `awk`
-delete.** If any time has passed since your initial inspection — especially
-if the user attempted `/compact` or another resume that got logged as an
-error — the JSONL has GROWN, and the line numbers you noted earlier no
-longer point at the orphans. Deleting the old numbers will corrupt random
-unrelated lines and is hard to detect because there's no immediate error.
-
-Symptom that you hit this: after your delete, `grep -c` for the orphan id
-in `server_tool_use|*_tool_result` content blocks still returns > 0.
-
-Recovery: restore from the `.bak` file you (hopefully) created, re-grep for
-current line numbers, and try again.
+- The file has the same number of lines as before.
+- The orphan id is in no `server_tool_use` or `_tool_result` block (only, possibly,
+  in recorded error text).
+- `claude --resume <id>` opens and accepts a new prompt without the 400.
 
 ## Example
 
-Session `97f294f0-f54b-42d1-9f51-a23c3bee0a68`, file at 345 lines:
+On a made-up session file:
 
 ```
-$ grep -n "srvtoolu_01PqQwhhaakjWqL3YpqAjo7H" "$SF" | awk -F: '{print $1}'
-95
-99
-328
-334
+$ python3 repair_session.py s.jsonl --id srvtoolu_000000000000000000000000
+s.jsonl: repaired 0 blank text(s), 2 server tool block(s). Copy of the old file: s.jsonl.bak.1700000000
 ```
-
-Inspect each:
-- 95 → `"type":"server_tool_use"` with that id → orphan, delete
-- 99 → `"type":"advisor_tool_result","tool_use_id":"<id>"` → orphan, delete
-- 328 → inside a `<local-command-stderr>` text block (the `/compact` error
-  Claude Code recorded) → leave alone
-- 334 → inside a synthetic assistant `text` block (the second 400 echoed
-  back) → leave alone
-
-All four lines (95, 99, 328, 334) share `message.id`
-`msg_013PHxJ8qHe88WcYWgEhKXNR` plus its neighbours (93, 94, 100, 101, 102),
-confirming 95 and 99 are halves of one assistant response. Backup, `awk
-'NR!=95 && NR!=99'`, file → 343 lines, orphan content blocks → 0, resume
-succeeds.
 
 ## Notes
 
@@ -228,9 +186,9 @@ succeeds.
 - Don't try to "merge" the two lines into a single assistant message line
   manually. Claude Code's JSONL parser tolerates the split format on read
   but the merge format on write is undocumented; an attempt risks
-  destabilising the whole session. Deleting the pair is the safe move and
-  only costs the advisor's text content for that one consultation.
-- Same fix works for any orphan `<X>_tool_use` / `<X>_tool_result` pair
+  destabilising the whole session. Replacing both halves in place costs only
+  the advisor's text for that one consultation.
+- The script handles any orphan `<X>_tool_use` / `<X>_tool_result` pair
   (web_search, code_execution, etc.), not just advisor — the API contract
   is identical.
 - This is distinct from `worktree-index-corrupt-async-post-commit-hook` and

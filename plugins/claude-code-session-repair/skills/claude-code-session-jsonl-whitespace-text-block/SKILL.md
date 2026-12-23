@@ -12,11 +12,12 @@ description: |
   array (NOT plain grep — the empty block is often nested), the distinction between
   message.content (sent to API → must fix) and toolUseResult (local metadata →
   harmless, leave alone), the underlying cause (extended-thinking turn serialization
-  emits a synthetic single-space placeholder before the thinking block), and an
-  idempotent fixer script that replaces " " with "." while preserving message shape.
+  emits a synthetic single-space placeholder before the thinking block), and one
+  script (repair_session.py) that backs up the file and replaces blank text with "."
+  in place.
 author: Claude Code
-version: 1.0.0
-date: 2026-05-28
+version: 1.1.0
+date: 2026-12-23
 ---
 
 # Claude Code session JSONL — whitespace-only text block repair
@@ -44,6 +45,14 @@ Any one of these:
 3. `claude --resume <session-id>` exits with the same 400 on first turn.
 4. The session has used **extended thinking** at least once (this is the dominant trigger — see Root Cause).
 
+## Try this first
+
+Update Claude Code and run `claude --resume <session-id>` again. In a test with a
+stand-in server, Claude Code 2.1.339 left a blank reply block out of the request by
+itself. It still sent blank text in three places: a user prompt, inside a tool
+result, and a blank block sharing a stored line with real text. If the error stays,
+use the script below.
+
 ## Root Cause
 
 When an assistant turn starts with an extended-thinking block, Claude Code's
@@ -63,116 +72,77 @@ history (new prompt, `/compact`, resume).
 
 ## Solution
 
-### Step 1 — locate candidate JSONLs
+### Step 1 — quit the stuck session
 
-Session JSONLs live at:
+The script stops without changing anything if the file changes while it is read.
+
+### Step 2 — find the session file
+
 ```
-~/.claude/projects/<encoded-cwd>/<session-uuid>.jsonl
-```
-The encoded-cwd directory replaces `/` with `-` in the working directory path.
-The most recently modified `.jsonl` in the relevant project dir is usually the
-broken one.
-
-### Step 2 — confirm the diagnosis (walk JSON, do NOT just grep)
-
-The empty block is typically deeply nested inside `message.content[0].text`.
-Plain `grep '"text":""'` works for *exactly empty* strings but misses
-`" "`/`"\n"`/etc. Use a recursive JSON walk:
-
-```python
-python3 - <<'PY'
-import json, glob, pathlib
-home = pathlib.Path.home()
-def w(o):
-    if isinstance(o, dict):
-        if o.get("type") == "text":
-            t = o.get("text")
-            if isinstance(t, str) and t.strip() == "":
-                yield 1
-        for v in o.values(): yield from w(v)
-    elif isinstance(o, list):
-        for v in o: yield from w(v)
-hits = []
-for fp in sorted(glob.glob(str(home / ".claude/projects/*/*.jsonl"))):
-    n = 0
-    with open(fp, errors='ignore') as f:
-        for line in f:
-            line = line.strip()
-            if not line: continue
-            try:
-                n += sum(w(json.loads(line)))
-            except: pass
-    if n: hits.append((n, fp))
-for n, fp in hits: print(f"{n:5d}  {fp}")
-PY
+~/.claude/projects/<encoded-cwd>/<session-id>.jsonl
 ```
 
-### Step 3 — distinguish API-bound vs local-only empty blocks
+The encoded-cwd folder replaces `/` (and `_`) with `-` in the working directory path.
+The most recently changed `.jsonl` in the project's folder is usually the broken one.
 
-Not every whitespace text block causes the 400. Two locations matter:
+### Step 3 — confirm the diagnosis (the script walks the JSON; do NOT just grep)
 
-| Path in JSONL                       | Sent to API?  | Action            |
-|-------------------------------------|---------------|-------------------|
-| `.message.content[*].text`          | **Yes**       | **Must fix**      |
-| `.toolUseResult` (and nested)       | No — local    | Leave alone       |
-
-A fixer that targets only the API-bound location avoids unnecessary mutation.
-
-### Step 4 — run the fixer
-
-Idempotent script in `scripts/fix-empty-text-blocks.py` (also installable to
-`~/.claude/bin/`). It:
-
-- Walks each line's `message.content` array
-- Replaces any whitespace-only text block's text with `"."` (the smallest
-  non-whitespace placeholder — preserves message-shape alternation; deleting
-  the block could orphan adjacent tool_use_ids)
-- Writes a backup at `<path>.bak.<epoch>` before mutating
-- Skips files with no fixes (no backup created)
+The blank block is usually nested inside `message.content`, so `grep '"text":""'`
+misses `" "` and `"\n"`.
 
 ```bash
-~/.claude/bin/fix-empty-text-blocks.py PATH/TO/session.jsonl
-~/.claude/bin/fix-empty-text-blocks.py --all   # scan every session file
+python3 scripts/repair_session.py --check PATH/TO/session.jsonl
+python3 scripts/repair_session.py --check --all     # every session file
 ```
 
-### Step 5 — re-launch and verify
+`scripts/repair_session.py` is in this skill's folder. It is one file with no
+dependencies, so it can also be downloaded and run on its own.
 
-The on-disk file is now valid. Quit the broken Claude Code session (Ctrl+D /
-close terminal) and re-launch:
+Only what is sent to the API matters:
+
+| Path in JSONL | Sent to API? | Script |
+|---|---|---|
+| `.message.content` (string or text blocks) | yes | replaces blank text with `"."` |
+| `.message.content[].content[]` (inside a tool result) | yes | replaces blank text with `"."` |
+| `.toolUseResult` | no, local record | leaves it alone |
+
+### Step 4 — repair
+
+```bash
+python3 scripts/repair_session.py PATH/TO/session.jsonl
+```
+
+It saves a copy next to the file (`<file>.bak.<time>`), replaces the blank text,
+checks the new file, and only then puts it in place. It never adds or removes a
+line, so the links between lines (`parentUuid`) stay as they were. Exit 0 means the
+file is clean; exit 2 means it could not check (read the message).
+
+### Step 5 — resume and check
 
 ```bash
 claude --resume <session-id>
 ```
 
-The first turn will succeed. `/compact` will now work.
-
 ## Verification
 
-After fixing, re-run the Step-2 detector. `Files with remaining empty text
-blocks in message.content` should be **0**. (Stragglers in `toolUseResult` are
-benign — they don't cross the API boundary.)
+`python3 scripts/repair_session.py --check PATH/TO/session.jsonl` prints
+`nothing to repair` and exits 0. The session then accepts a new prompt.
 
 ## Example
 
-```
-$ /Users/x/.claude/bin/fix-empty-text-blocks.py --all
-/Users/x/.claude/projects/.../<uuid-A>.jsonl
-  fixed 20 block(s); backup at .../<uuid-A>.jsonl.bak.1779986308
-/Users/x/.claude/projects/.../<uuid-B>.jsonl
-  fixed 88 block(s); backup at .../<uuid-B>.jsonl.bak.1779986328
+On a made-up session file:
 
-Total fixes across 1326 file(s): 108
 ```
-
-The two affected sessions resumed cleanly; `/compact` ran end-to-end on both.
+$ python3 scripts/repair_session.py s.jsonl
+s.jsonl: repaired 3 blank text(s), 0 server tool block(s). Copy of the old file: s.jsonl.bak.1700000000
+```
 
 ## Notes
 
-- **Why replace with `"."` instead of deleting the block?** Deleting an entire
-  content block can violate alternation invariants if the block is the only
-  one in a `content` array (it was, in observed cases). Replacement keeps the
-  message structurally identical and the placeholder character is
-  inconsequential to model behaviour on replay.
+- **Why replace with `"."` instead of deleting the block?** Each block is its own
+  line, and later lines point at it through `parentUuid`. Removing lines can drop
+  history from the next request (see `proof/RESULTS.md` in the repo). Replacing
+  keeps the message and the links as they were.
 - **Why does this differ from `claude-code-session-jsonl-orphan-advisor-tool-result`?**
   Same family of failure (broken JSONL → all API calls fail → `/compact`
   blocked) but the offending block type and root cause are different. That
@@ -183,7 +153,7 @@ The two affected sessions resumed cleanly; `/compact` ran end-to-end on both.
   - `text content blocks must contain non-whitespace text` → this skill
   - `unexpected tool_use_id found in advisor_tool_result blocks` → that skill
 - **Optional auto-scrub via Stop hook:** writing a global `Stop` hook in
-  `~/.claude/settings.json` that calls the fixer with the active session's
+  `~/.claude/settings.json` that calls the script with the active session's
   JSONL path on every session end will prevent recurrence cost-free. Not
   enabled by default because it mutates session state on every stop;
   recommend only after the user understands the trade-off.

@@ -7,6 +7,6 @@
     "name": "claude-code-session-repair",
     "source": "./plugins/claude-code-session-repair",
     "description": "Diagnose and surgically repair a Claude Code session whose transcript JSONL bricks every request with an HTTP 400 (orphan server-tool blocks, whitespace-only text blocks).",
-    "version": "1.0.0"
+    "version": "1.1.0"
   }]
 }
