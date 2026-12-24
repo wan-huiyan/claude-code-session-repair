@@ -45,3 +45,18 @@ test("every declared skill exists", () => {
     assert.ok(existsSync(join(root, s)), `skill missing: ${s}`);
   }
 });
+
+// Claude Code reserves plugin names that pass as Anthropic's own.
+test("plugin name does not start with a reserved prefix", () => {
+  assert.doesNotMatch(read(PLUGIN).name, /^(claude|anthropic|anthropics|cc-plugin)-|^(claude|anthropic|anthropics|claude-code|claude-mods)$/);
+});
+
+test("existing installs of the old name are moved to the new one", () => {
+  assert.deepStrictEqual(read(MARKETPLACE).renames, { "claude-code-session-repair": read(PLUGIN).name });
+});
+
+test("README install line names the current plugin and marketplace", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const installs = [...readme.matchAll(/^\/plugin install (\S+)$/gm)].map((m) => m[1]);
+  assert.deepStrictEqual(installs, [`${read(PLUGIN).name}@${read(MARKETPLACE).name}`]);
+});
