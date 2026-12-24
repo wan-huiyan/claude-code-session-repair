@@ -80,8 +80,9 @@ a time:
 
 The plugin is called `session-repair`; until 1.1.0 it was `claude-code-session-repair`, a name
 Claude Code now reserves. If you installed it under the old name, run
-`claude plugin marketplace update wan-huiyan-claude-code-session-repair` in your terminal to move
-to the new one.
+`claude plugin marketplace update wan-huiyan-claude-code-session-repair` in your terminal, then
+start a new session, which moves you to the new name. Until you do, `claude plugin list` may show
+the old name as disabled, or no entry.
 
 Or copy the two skills by hand:
 
