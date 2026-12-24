@@ -16,8 +16,8 @@ description: |
   script (repair_session.py) that backs up the file and replaces blank text with "."
   in place.
 author: Claude Code
-version: 1.1.0
-date: 2026-12-23
+version: 1.2.0
+date: 2026-12-24
 ---
 
 # Claude Code session JSONL — whitespace-only text block repair

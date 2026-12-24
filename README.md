@@ -75,8 +75,13 @@ a time:
 ```
 
 ```
-/plugin install claude-code-session-repair@wan-huiyan-claude-code-session-repair
+/plugin install session-repair@wan-huiyan-claude-code-session-repair
 ```
+
+The plugin is called `session-repair`; until 1.1.0 it was `claude-code-session-repair`, a name
+Claude Code now reserves. If you installed it under the old name, run
+`claude plugin marketplace update wan-huiyan-claude-code-session-repair` in your terminal to move
+to the new one.
 
 Or copy the two skills by hand:
 
@@ -100,6 +105,10 @@ cp -R /tmp/claude-code-session-repair/plugins/claude-code-session-repair/skills/
 
 ## Version history
 
+- **1.2.0** (2026-12-24): the plugin is renamed to `session-repair`, because names starting with
+  `claude-` are reserved and failed `claude plugin validate`. A `renames` entry moves existing
+  installs. The repository, the marketplace name, the skill names and the script download address
+  are unchanged.
 - **1.1.0** (2026-12-23): one script, `repair_session.py`, for both errors. It also fixes blank user
   prompts and blank text inside tool results, and replaces the server tool pair in place where 1.0.0
   said to delete the two lines. `fix-empty-text-blocks.py` is now `repair_session.py`.

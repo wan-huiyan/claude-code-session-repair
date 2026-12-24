@@ -14,8 +14,8 @@ description: |
   JSONL lines by shared `message.id`, and replacing both halves of the orphan
   pair in place with repair_session.py.
 author: Claude Code
-version: 1.1.0
-date: 2026-12-23
+version: 1.2.0
+date: 2026-12-24
 ---
 
 # Claude Code session JSONL — orphan advisor tool_use_id repair
