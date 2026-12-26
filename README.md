@@ -4,6 +4,8 @@
 `claude --resume` with that HTTP 400. One script backs up the session file and replaces the blank
 text in it. Nothing to install.
 
+> **Archived on 26 December 2026.** You can still download and use the script. It gets no more updates.
+
 [![license](https://img.shields.io/github/license/wan-huiyan/claude-code-session-repair)](LICENSE)
 [![Tests](https://github.com/wan-huiyan/claude-code-session-repair/actions/workflows/test.yml/badge.svg)](https://github.com/wan-huiyan/claude-code-session-repair/actions/workflows/test.yml)
 
